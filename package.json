@@ -1,0 +1,56 @@
+{
+  "name": "veggixmotion",
+  "version": "0.1.0",
+  "description": "A modern desktop application for turning images into videos",
+  "main": "main.js",
+  "author": {
+    "name": "Veggix Motion",
+    "email": "srdjan.baic@outlook.com"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux deb AppImage",
+    "dist:deb": "electron-builder --linux deb",
+    "dist:appimage": "electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "org.veggix.motion",
+    "productName": "Veggix Motion",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "!**/*.backup",
+      "README.md",
+      "LICENSE"
+    ],
+    "linux": {
+      "category": "AudioVideo",
+      "executableName": "veggixmotion",
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "icon": "build/icons"
+    },
+    "asarUnpack": [
+      "**/node_modules/@img/**",
+      "**/node_modules/sharp/**"
+    ]
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "homepage": "https://github.com/srdjanbaic/VeggixMotion"
+}
