@@ -1,13 +1,62 @@
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+'use strict';
+
+const {
+    app,
+    BrowserWindow,
+    ipcMain,
+    dialog,
+    shell
+} = require('electron');
+
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const sharp = require('sharp');
 
 // ========================================
 // VEGGIX MOTION - MAIN PROCESS
+// Version 1.1.0
+// ========================================
+
+const FAL_PLAYGROUND_URL = 'https://fal.ai/models';
+
+const MAX_PROJECTS = 500;
+const MAX_EXPORTS = 100;
+
+const DEFAULT_SETTINGS = {
+    duration: '10',
+    resolution: '1920x1080',
+    fps: '30',
+    effect: 'zoom-in',
+    motionSpeed: 'normal'
+};
+
+const ALLOWED_DURATIONS = ['5', '10', '15', '30'];
+
+const ALLOWED_RESOLUTIONS = [
+    '1280x720',
+    '1920x1080',
+    '2560x1440',
+    '3840x2160'
+];
+
+const ALLOWED_FPS = ['24', '30', '60'];
+
+const ALLOWED_EFFECTS = [
+    'zoom-in',
+    'zoom-out',
+    'pan-left',
+    'pan-right',
+    'cinematic'
+];
+
+const ALLOWED_SPEEDS = ['slow', 'normal', 'fast'];
+
+// ========================================
+// WINDOW
 // ========================================
 
 function createWindow() {
@@ -17,6 +66,7 @@ function createWindow() {
         minWidth: 1100,
         minHeight: 700,
         backgroundColor: '#101116',
+        icon: path.join(__dirname, 'assets', 'veggix-motion.png'),
         title: 'Veggix Motion',
         autoHideMenuBar: true,
 
@@ -28,22 +78,609 @@ function createWindow() {
         }
     });
 
-    mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+    mainWindow.loadFile(
+        path.join(__dirname, 'src', 'index.html')
+    );
 }
+
+// ========================================
+// APPLICATION DATA
+// ========================================
+
+function getDataFilePath() {
+    return path.join(
+        app.getPath('userData'),
+        'veggix-motion-data.json'
+    );
+}
+
+function normalizeSettings(settings) {
+    const source = settings && typeof settings === 'object'
+        ? settings
+        : {};
+
+    const duration = String(
+        source.duration ?? DEFAULT_SETTINGS.duration
+    );
+
+    const resolution = String(
+        source.resolution ?? DEFAULT_SETTINGS.resolution
+    );
+
+    const fps = String(
+        source.fps ?? DEFAULT_SETTINGS.fps
+    );
+
+    const effect = String(
+        source.effect ?? DEFAULT_SETTINGS.effect
+    );
+
+    const motionSpeed = String(
+        source.motionSpeed ?? DEFAULT_SETTINGS.motionSpeed
+    );
+
+    return {
+        duration: ALLOWED_DURATIONS.includes(duration)
+            ? duration
+            : DEFAULT_SETTINGS.duration,
+
+        resolution: ALLOWED_RESOLUTIONS.includes(resolution)
+            ? resolution
+            : DEFAULT_SETTINGS.resolution,
+
+        fps: ALLOWED_FPS.includes(fps)
+            ? fps
+            : DEFAULT_SETTINGS.fps,
+
+        effect: ALLOWED_EFFECTS.includes(effect)
+            ? effect
+            : DEFAULT_SETTINGS.effect,
+
+        motionSpeed: ALLOWED_SPEEDS.includes(motionSpeed)
+            ? motionSpeed
+            : DEFAULT_SETTINGS.motionSpeed
+    };
+}
+
+async function readAppData() {
+    try {
+        const filePath = getDataFilePath();
+
+        const content = await fs.promises.readFile(
+            filePath,
+            'utf8'
+        );
+
+        const data = JSON.parse(content);
+
+        return {
+            projects: Array.isArray(data.projects)
+                ? data.projects
+                : [],
+
+            exports: Array.isArray(data.exports)
+                ? data.exports
+                : [],
+
+            settings: normalizeSettings(data.settings)
+        };
+
+    } catch (error) {
+        if (error.code !== 'ENOENT') {
+            console.error(
+                'Could not read application data:',
+                error
+            );
+        }
+
+        return {
+            projects: [],
+            exports: [],
+            settings: { ...DEFAULT_SETTINGS }
+        };
+    }
+}
+
+async function writeAppData(data) {
+    const filePath = getDataFilePath();
+    const directory = path.dirname(filePath);
+
+    await fs.promises.mkdir(directory, {
+        recursive: true
+    });
+
+    const temporaryPath = `${filePath}.tmp`;
+
+    await fs.promises.writeFile(
+        temporaryPath,
+        JSON.stringify(data, null, 2),
+        'utf8'
+    );
+
+    await fs.promises.rename(
+        temporaryPath,
+        filePath
+    );
+}
+
+// ========================================
+// APPLICATION SETTINGS
+// ========================================
+
+ipcMain.handle('get-app-settings', async () => {
+    const data = await readAppData();
+
+    return normalizeSettings(data.settings);
+});
+
+ipcMain.handle('save-app-settings', async (_event, settings) => {
+    if (!settings || typeof settings !== 'object') {
+        throw new Error('Invalid application settings.');
+    }
+
+    const data = await readAppData();
+
+    data.settings = normalizeSettings({
+        ...data.settings,
+        ...settings
+    });
+
+    await writeAppData(data);
+
+    return {
+        success: true,
+        settings: data.settings
+    };
+});
+
+// ========================================
+// PROJECT THUMBNAILS
+// ========================================
+
+async function createProjectThumbnail(imagePath) {
+    if (
+        typeof imagePath !== 'string' ||
+        !imagePath.trim() ||
+        !fs.existsSync(imagePath)
+    ) {
+        return null;
+    }
+
+    try {
+        const buffer = await sharp(imagePath, {
+            failOn: 'none'
+        })
+            .rotate()
+            .resize(180, 120, {
+                fit: 'cover',
+                position: 'centre'
+            })
+            .jpeg({
+                quality: 75
+            })
+            .toBuffer();
+
+        return `data:image/jpeg;base64,${buffer.toString('base64')}`;
+
+    } catch (error) {
+        console.warn(
+            'Could not create project thumbnail:',
+            error.message
+        );
+
+        return null;
+    }
+}
+
+// ========================================
+// PROJECT MANAGEMENT
+// ========================================
+
+ipcMain.handle('get-projects', async () => {
+    const data = await readAppData();
+
+    const projects = data.projects.sort((a, b) => {
+        return new Date(b.updatedAt) - new Date(a.updatedAt);
+    });
+
+    return Promise.all(
+        projects.map(async (project) => ({
+            ...project,
+            thumbnailData: await createProjectThumbnail(
+                project.imagePath
+            )
+        }))
+    );
+});
+
+ipcMain.handle('save-project', async (_event, project) => {
+    if (!project || typeof project !== 'object') {
+        throw new Error('Invalid project data.');
+    }
+
+    const name = String(project.name || '').trim();
+
+    if (!name || name.length > 100) {
+        throw new Error(
+            'Project name must contain between 1 and 100 characters.'
+        );
+    }
+
+    const data = await readAppData();
+
+    const existingIndex = data.projects.findIndex(
+        item => item.id === project.id
+    );
+
+    let imagePath;
+
+    if (existingIndex !== -1) {
+        imagePath = typeof project.imagePath === 'string'
+            ? project.imagePath
+            : data.projects[existingIndex].imagePath || '';
+    } else {
+        imagePath = typeof project.imagePath === 'string'
+            ? project.imagePath
+            : '';
+    }
+
+    if (imagePath && !fs.existsSync(imagePath)) {
+        throw new Error(
+            'The project image could not be found.'
+        );
+    }
+
+    const settings = normalizeSettings({
+        ...data.settings,
+        ...(project.settings || {})
+    });
+
+    const now = new Date().toISOString();
+
+    // UPDATE EXISTING PROJECT
+
+    if (existingIndex !== -1) {
+        const existing = data.projects[existingIndex];
+
+        const updatedProject = {
+            ...existing,
+            name,
+            imagePath,
+            settings,
+            updatedAt: now
+        };
+
+        data.projects[existingIndex] = updatedProject;
+
+        await writeAppData(data);
+
+        return {
+            success: true,
+            project: updatedProject
+        };
+    }
+
+    // CREATE NEW PROJECT
+
+    if (data.projects.length >= MAX_PROJECTS) {
+        throw new Error(
+            'Maximum number of saved projects reached.'
+        );
+    }
+
+    const newProject = {
+        id: crypto.randomUUID(),
+        name,
+        imagePath,
+        settings,
+        createdAt: now,
+        updatedAt: now
+    };
+
+    data.projects.push(newProject);
+
+    await writeAppData(data);
+
+    return {
+        success: true,
+        project: newProject
+    };
+});
+
+// ========================================
+// RENAME PROJECT
+// ========================================
+
+ipcMain.handle('rename-project', async (_event, payload) => {
+    if (!payload || typeof payload !== 'object') {
+        throw new Error('Invalid rename request.');
+    }
+
+    const projectId = String(payload.projectId || '');
+    const name = String(payload.name || '').trim();
+
+    if (!projectId) {
+        throw new Error('Invalid project ID.');
+    }
+
+    if (!name || name.length > 100) {
+        throw new Error(
+            'Project name must contain between 1 and 100 characters.'
+        );
+    }
+
+    const data = await readAppData();
+
+    const project = data.projects.find(
+        item => item.id === projectId
+    );
+
+    if (!project) {
+        throw new Error('Project not found.');
+    }
+
+    project.name = name;
+    project.updatedAt = new Date().toISOString();
+
+    await writeAppData(data);
+
+    return {
+        success: true,
+        project
+    };
+});
+
+// ========================================
+// DELETE PROJECT
+// ========================================
+
+ipcMain.handle('delete-project', async (_event, projectId) => {
+    if (
+        typeof projectId !== 'string' ||
+        !projectId
+    ) {
+        throw new Error('Invalid project ID.');
+    }
+
+    const data = await readAppData();
+
+    const originalLength = data.projects.length;
+
+    data.projects = data.projects.filter(
+        project => project.id !== projectId
+    );
+
+    if (data.projects.length === originalLength) {
+        return {
+            success: false,
+            message: 'Project not found.'
+        };
+    }
+
+    await writeAppData(data);
+
+    return {
+        success: true
+    };
+});
+
+// ========================================
+// EXPORT HISTORY
+// ========================================
+
+async function addExportHistory(filePath, settings) {
+    const data = await readAppData();
+
+    const exportEntry = {
+        id: crypto.randomUUID(),
+        name: path.basename(filePath),
+        filePath,
+        createdAt: new Date().toISOString(),
+
+        settings: {
+            duration: settings.duration,
+            resolution: settings.resolution,
+            fps: settings.fps,
+            effect: settings.effect,
+            motionSpeed: settings.motionSpeed
+        }
+    };
+
+    data.exports.unshift(exportEntry);
+
+    data.exports = data.exports.slice(
+        0,
+        MAX_EXPORTS
+    );
+
+    await writeAppData(data);
+
+    return exportEntry;
+}
+
+ipcMain.handle('get-recent-exports', async () => {
+    const data = await readAppData();
+
+    return data.exports.sort((a, b) => {
+        return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+});
+
+// Delete one history entry. The actual MP4 file is preserved.
+
+ipcMain.handle('delete-export', async (_event, exportId) => {
+    if (
+        typeof exportId !== 'string' ||
+        !exportId
+    ) {
+        throw new Error('Invalid export ID.');
+    }
+
+    const data = await readAppData();
+
+    const originalLength = data.exports.length;
+
+    data.exports = data.exports.filter(
+        item => item.id !== exportId
+    );
+
+    if (data.exports.length === originalLength) {
+        return {
+            success: false,
+            message: 'Export entry not found.'
+        };
+    }
+
+    await writeAppData(data);
+
+    return {
+        success: true
+    };
+});
+
+// Clear history only. Actual video files are not deleted.
+
+ipcMain.handle('clear-export-history', async () => {
+    const data = await readAppData();
+
+    const removedCount = data.exports.length;
+
+    data.exports = [];
+
+    await writeAppData(data);
+
+    return {
+        success: true,
+        removedCount
+    };
+});
+
+// ========================================
+// OPEN LOCAL FILES
+// ========================================
+
+ipcMain.handle('read-image-data', async (_event, imagePath) => {
+    if (
+        typeof imagePath !== 'string' ||
+        !imagePath.trim()
+    ) {
+        throw new Error('Invalid image path.');
+    }
+
+    const allowedTypes = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.bmp': 'image/bmp'
+    };
+
+    const extension = path.extname(imagePath).toLowerCase();
+    const mimeType = allowedTypes[extension];
+
+    if (!mimeType) {
+        throw new Error('Unsupported image format.');
+    }
+
+    const stats = await fs.promises.stat(imagePath);
+
+    if (
+        !stats.isFile() ||
+        stats.size > 30 * 1024 * 1024
+    ) {
+        throw new Error(
+            'Image is invalid or exceeds the 30 MB limit.'
+        );
+    }
+
+    const imageBuffer = await fs.promises.readFile(
+        imagePath
+    );
+
+    return {
+        dataUrl: `data:${mimeType};base64,${imageBuffer.toString('base64')}`
+    };
+});
+
+ipcMain.handle('open-local-file', async (_event, filePath) => {
+    if (
+        typeof filePath !== 'string' ||
+        !filePath.trim()
+    ) {
+        throw new Error('Invalid file path.');
+    }
+
+    if (!fs.existsSync(filePath)) {
+        throw new Error('File does not exist.');
+    }
+
+    const result = await shell.openPath(filePath);
+
+    if (result) {
+        throw new Error(result);
+    }
+
+    return {
+        success: true
+    };
+});
+
+ipcMain.handle('show-in-folder', async (_event, filePath) => {
+    if (
+        typeof filePath !== 'string' ||
+        !filePath.trim()
+    ) {
+        throw new Error('Invalid file path.');
+    }
+
+    if (!fs.existsSync(filePath)) {
+        throw new Error('File does not exist.');
+    }
+
+    shell.showItemInFolder(filePath);
+
+    return {
+        success: true
+    };
+});
 
 // ========================================
 // PROGRESS HELPER
 // ========================================
 
 function sendProgress(sender, percentage, status, message) {
-    if (!sender.isDestroyed()) {
-        sender.send('video-progress', {
-            percentage: Math.max(0, Math.min(100, percentage)),
-            status,
-            message
-        });
+    if (!sender || sender.isDestroyed()) {
+        return;
     }
+
+    sender.send('video-progress', {
+        percentage: Math.max(
+            0,
+            Math.min(100, percentage)
+        ),
+        status,
+        message
+    });
 }
+
+// ========================================
+// OPEN FAL.AI PLAYGROUND
+// ========================================
+
+ipcMain.handle('open-external', async (_event, url) => {
+    if (url !== FAL_PLAYGROUND_URL) {
+        throw new Error(
+            'Opening this external URL is not permitted.'
+        );
+    }
+
+    await shell.openExternal(FAL_PLAYGROUND_URL);
+
+    return {
+        success: true
+    };
+});
 
 // ========================================
 // CHECK FFMPEG INSTALLATION
@@ -51,79 +688,59 @@ function sendProgress(sender, percentage, status, message) {
 
 ipcMain.handle('check-ffmpeg', async () => {
     return new Promise((resolve) => {
-        execFile('ffmpeg', ['-version'], (error, stdout) => {
-            if (error) {
+        execFile(
+            'ffmpeg',
+            ['-version'],
+            (error, stdout) => {
+                if (error) {
+                    resolve({
+                        installed: false,
+                        available: false,
+                        message: 'FFmpeg was not found.'
+                    });
+
+                    return;
+                }
+
                 resolve({
-                    installed: false,
-                    available: false,
-                    message: 'FFmpeg was not found.'
+                    installed: true,
+                    available: true,
+                    message: stdout.split('\n')[0]
                 });
-
-                return;
             }
-
-            resolve({
-                installed: true,
-                available: true,
-                message: stdout.split('\n')[0]
-            });
-        });
+        );
     });
 });
 
 // ========================================
-// GENERATE MP4 VIDEO
+// LOCAL VIDEO GENERATION
 // ========================================
 
 ipcMain.handle('generate-video', async (event, settings) => {
-
-    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const parentWindow = BrowserWindow.fromWebContents(
+        event.sender
+    );
 
     let tempImage = null;
 
     try {
-
-        // ========================================
-        // VALIDATE IMAGE
-        // ========================================
-
-        if (!settings || typeof settings.imagePath !== 'string') {
+        if (
+            !settings ||
+            typeof settings.imagePath !== 'string'
+        ) {
             throw new Error('Invalid image selection.');
         }
 
         const imagePath = settings.imagePath;
 
         if (!fs.existsSync(imagePath)) {
-            throw new Error('Selected image does not exist.');
+            throw new Error(
+                'Selected image does not exist.'
+            );
         }
-
-        // ========================================
-        // VALIDATE VIDEO SETTINGS
-        // ========================================
 
         const duration = Number(settings.duration);
         const fps = Number(settings.fps);
-
-        const allowedResolutions = [
-            '1280x720',
-            '1920x1080',
-            '2560x1440',
-            '3840x2160'
-        ];
-
-        const allowedEffects = [
-            'zoom-in',
-            'zoom-out',
-            'pan-left',
-            'pan-right',
-            'cinematic'
-        ];
-
-        const allowedSpeeds = [
-            'slow',
-            'normal',
-            'fast'
-        ];
 
         const motionSpeed = settings.motionSpeed || 'normal';
 
@@ -135,15 +752,15 @@ ipcMain.handle('generate-video', async (event, settings) => {
             throw new Error('Invalid FPS value.');
         }
 
-        if (!allowedResolutions.includes(settings.resolution)) {
+        if (!ALLOWED_RESOLUTIONS.includes(settings.resolution)) {
             throw new Error('Invalid video resolution.');
         }
 
-        if (!allowedEffects.includes(settings.effect)) {
+        if (!ALLOWED_EFFECTS.includes(settings.effect)) {
             throw new Error('Invalid video effect.');
         }
 
-        if (!allowedSpeeds.includes(motionSpeed)) {
+        if (!ALLOWED_SPEEDS.includes(motionSpeed)) {
             throw new Error('Invalid motion speed.');
         }
 
@@ -153,10 +770,6 @@ ipcMain.handle('generate-video', async (event, settings) => {
 
         const totalFrames = duration * fps;
         const lastFrame = totalFrames - 1;
-
-        // ========================================
-        // MOTION INTENSITY
-        // ========================================
 
         const speedSettings = {
             slow: {
@@ -181,26 +794,24 @@ ipcMain.handle('generate-video', async (event, settings) => {
         const panStart = 0.5 - (intensity.pan / 2);
         const panEnd = 0.5 + (intensity.pan / 2);
 
-        // ========================================
-        // SELECT OUTPUT FILE
-        // ========================================
+        const output = await dialog.showSaveDialog(
+            parentWindow,
+            {
+                title: 'Save Veggix Motion Video',
 
-        const output = await dialog.showSaveDialog(parentWindow, {
+                defaultPath: path.join(
+                    app.getPath('videos'),
+                    'veggix-motion.mp4'
+                ),
 
-            title: 'Save Veggix Motion Video',
-
-            defaultPath: path.join(
-                app.getPath('videos'),
-                'veggix-motion.mp4'
-            ),
-
-            filters: [
-                {
-                    name: 'MP4 Video',
-                    extensions: ['mp4']
-                }
-            ]
-        });
+                filters: [
+                    {
+                        name: 'MP4 Video',
+                        extensions: ['mp4']
+                    }
+                ]
+            }
+        );
 
         if (output.canceled || !output.filePath) {
             return {
@@ -208,13 +819,11 @@ ipcMain.handle('generate-video', async (event, settings) => {
             };
         }
 
-        const outputPath = output.filePath.toLowerCase().endsWith('.mp4')
+        const outputPath = output.filePath
+            .toLowerCase()
+            .endsWith('.mp4')
             ? output.filePath
             : output.filePath + '.mp4';
-
-        // ========================================
-        // PREPARE HIGH-RESOLUTION IMAGE
-        // ========================================
 
         sendProgress(
             event.sender,
@@ -244,127 +853,72 @@ ipcMain.handle('generate-video', async (event, settings) => {
             })
             .toFile(tempImage);
 
-        // ========================================
-        // VIDEO EFFECTS
-        // ========================================
-
         let zoomFilter = '';
 
         switch (settings.effect) {
 
-            // ====================================
-            // ZOOM IN
-            // ====================================
-
             case 'zoom-in':
-
                 zoomFilter =
                     `zoompan=z='min(1+${(maxZoom - 1).toFixed(4)}*on/${lastFrame},${maxZoom.toFixed(4)})'` +
                     `:x='iw/2-(iw/zoom/2)'` +
                     `:y='ih/2-(ih/zoom/2)'` +
                     `:d=1:s=${width}x${height}:fps=${fps}`;
-
                 break;
 
-            // ====================================
-            // ZOOM OUT
-            // ====================================
-
             case 'zoom-out':
-
                 zoomFilter =
                     `zoompan=z='max(${maxZoom.toFixed(4)}- ${(maxZoom - 1).toFixed(4)}*on/${lastFrame},1)'` +
                     `:x='iw/2-(iw/zoom/2)'` +
                     `:y='ih/2-(ih/zoom/2)'` +
                     `:d=1:s=${width}x${height}:fps=${fps}`;
-
                 break;
 
-            // ====================================
-            // PAN LEFT
-            // ====================================
-
             case 'pan-left':
-
                 zoomFilter =
                     `zoompan=z='1.5'` +
                     `:x='(iw-iw/zoom)*(${panStart.toFixed(4)}+${intensity.pan.toFixed(4)}*on/${lastFrame})'` +
                     `:y='ih/2-(ih/zoom/2)'` +
                     `:d=1:s=${width}x${height}:fps=${fps}`;
-
                 break;
 
-            // ====================================
-            // PAN RIGHT
-            // ====================================
-
             case 'pan-right':
-
                 zoomFilter =
                     `zoompan=z='1.5'` +
                     `:x='(iw-iw/zoom)*(${panEnd.toFixed(4)}-${intensity.pan.toFixed(4)}*on/${lastFrame})'` +
                     `:y='ih/2-(ih/zoom/2)'` +
                     `:d=1:s=${width}x${height}:fps=${fps}`;
-
                 break;
 
-            // ====================================
-            // CINEMATIC ZOOM
-            // ====================================
-
             case 'cinematic':
-
                 zoomFilter =
                     `zoompan=z='min(1+${(cinematicZoom - 1).toFixed(4)}*on/${lastFrame},${cinematicZoom.toFixed(4)})'` +
                     `:x='(iw-iw/zoom)*(0.35+${(0.15 * intensity.zoom).toFixed(4)}*on/${lastFrame})'` +
                     `:y='ih/2-(ih/zoom/2)'` +
                     `:d=1:s=${width}x${height}:fps=${fps}`;
-
                 break;
         }
-
-        // ========================================
-        // FINAL VIDEO FILTER
-        // ========================================
 
         const filter = [
             zoomFilter,
             'format=yuv420p'
         ].join(',');
 
-        // ========================================
-        // FFMPEG COMMAND
-        // ========================================
-
         const args = [
-
             '-y',
-
             '-loop', '1',
             '-framerate', String(fps),
             '-i', tempImage,
-
             '-vf', filter,
-
             '-frames:v', String(totalFrames),
-
             '-c:v', 'libx264',
             '-preset', 'slow',
             '-crf', '18',
-
             '-pix_fmt', 'yuv420p',
             '-movflags', '+faststart',
-
-            // Progress reporting
             '-progress', 'pipe:1',
             '-nostats',
-
             outputPath
         ];
-
-        // ========================================
-        // RUN FFMPEG
-        // ========================================
 
         sendProgress(
             event.sender,
@@ -374,33 +928,23 @@ ipcMain.handle('generate-video', async (event, settings) => {
         );
 
         return await new Promise((resolve) => {
-
             const ffmpeg = spawn('ffmpeg', args);
 
             let errorOutput = '';
             let progressBuffer = '';
             let finished = false;
 
-            // ====================================
-            // CLEANUP
-            // ====================================
-
             const cleanup = async () => {
-
                 if (tempImage) {
-
-                    await fs.promises.unlink(tempImage).catch(() => {});
+                    await fs.promises.unlink(
+                        tempImage
+                    ).catch(() => {});
 
                     tempImage = null;
                 }
             };
 
-            // ====================================
-            // READ FFMPEG PROGRESS
-            // ====================================
-
             ffmpeg.stdout.on('data', (data) => {
-
                 progressBuffer += data.toString();
 
                 const lines = progressBuffer.split('\n');
@@ -408,11 +952,12 @@ ipcMain.handle('generate-video', async (event, settings) => {
                 progressBuffer = lines.pop() || '';
 
                 for (const line of lines) {
-
                     const [key, value] = line.trim().split('=');
 
-                    if (key === 'out_time_us' || key === 'out_time_ms') {
-
+                    if (
+                        key === 'out_time_us' ||
+                        key === 'out_time_ms'
+                    ) {
                         const elapsedMicroseconds = Number(value);
 
                         if (!Number.isFinite(elapsedMicroseconds)) {
@@ -421,7 +966,10 @@ ipcMain.handle('generate-video', async (event, settings) => {
 
                         const percentage = Math.min(
                             99,
-                            5 + (elapsedMicroseconds / (duration * 1000000)) * 95
+                            5 + (
+                                elapsedMicroseconds /
+                                (duration * 1000000)
+                            ) * 95
                         );
 
                         sendProgress(
@@ -432,8 +980,10 @@ ipcMain.handle('generate-video', async (event, settings) => {
                         );
                     }
 
-                    if (key === 'progress' && value === 'end') {
-
+                    if (
+                        key === 'progress' &&
+                        value === 'end'
+                    ) {
                         sendProgress(
                             event.sender,
                             99,
@@ -444,12 +994,7 @@ ipcMain.handle('generate-video', async (event, settings) => {
                 }
             });
 
-            // ====================================
-            // READ FFMPEG ERRORS
-            // ====================================
-
             ffmpeg.stderr.on('data', (data) => {
-
                 errorOutput += data.toString();
 
                 if (errorOutput.length > 12000) {
@@ -457,12 +1002,7 @@ ipcMain.handle('generate-video', async (event, settings) => {
                 }
             });
 
-            // ====================================
-            // FFMPEG ERROR
-            // ====================================
-
             ffmpeg.on('error', async (error) => {
-
                 if (finished) return;
 
                 finished = true;
@@ -476,12 +1016,7 @@ ipcMain.handle('generate-video', async (event, settings) => {
                 });
             });
 
-            // ====================================
-            // FFMPEG FINISHED
-            // ====================================
-
             ffmpeg.on('close', async (code) => {
-
                 if (finished) return;
 
                 finished = true;
@@ -489,6 +1024,24 @@ ipcMain.handle('generate-video', async (event, settings) => {
                 await cleanup();
 
                 if (code === 0) {
+                    try {
+                        await addExportHistory(
+                            outputPath,
+                            {
+                                duration,
+                                resolution: settings.resolution,
+                                fps,
+                                effect: settings.effect,
+                                motionSpeed
+                            }
+                        );
+
+                    } catch (historyError) {
+                        console.error(
+                            'Could not save export history:',
+                            historyError
+                        );
+                    }
 
                     sendProgress(
                         event.sender,
@@ -505,7 +1058,6 @@ ipcMain.handle('generate-video', async (event, settings) => {
                     });
 
                 } else {
-
                     const errorMessage = errorOutput.slice(-2000) ||
                         `FFmpeg exited with code ${code}.`;
 
@@ -519,10 +1071,10 @@ ipcMain.handle('generate-video', async (event, settings) => {
         });
 
     } catch (error) {
-
         if (tempImage) {
-
-            await fs.promises.unlink(tempImage).catch(() => {});
+            await fs.promises.unlink(
+                tempImage
+            ).catch(() => {});
         }
 
         return {
@@ -538,11 +1090,9 @@ ipcMain.handle('generate-video', async (event, settings) => {
 // ========================================
 
 app.whenReady().then(() => {
-
     createWindow();
 
     app.on('activate', () => {
-
         if (BrowserWindow.getAllWindows().length === 0) {
             createWindow();
         }
@@ -550,7 +1100,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-
     if (process.platform !== 'darwin') {
         app.quit();
     }

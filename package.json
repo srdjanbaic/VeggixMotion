@@ -1,6 +1,6 @@
 {
   "name": "veggixmotion",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "A modern desktop application for turning images into videos",
   "main": "main.js",
   "author": {
@@ -42,7 +42,13 @@
         "deb",
         "AppImage"
       ],
-      "icon": "build/icons"
+      "icon": "build/icons",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "veggixmotion"
+        }
+      },
+      "syncDesktopName": true
     },
     "asarUnpack": [
       "**/node_modules/@img/**",
@@ -52,5 +58,6 @@
   "dependencies": {
     "sharp": "^0.35.6"
   },
-  "homepage": "https://github.com/srdjanbaic/VeggixMotion"
+  "homepage": "https://github.com/srdjanbaic/VeggixMotion",
+  "desktopName": "veggixmotion"
 }

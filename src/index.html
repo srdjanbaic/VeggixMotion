@@ -4,434 +4,589 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <meta http-equiv="Content-Security-Policy"
-          content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:;">
-
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:;"
+    >
+    <meta name="theme-color" content="#101116">
     <title>Veggix Motion</title>
-
     <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-
     <div class="app-container">
 
         <!-- TOP BAR -->
         <header class="topbar">
-
             <div class="brand">
                 <div class="brand-icon">V</div>
-
-                <div class="brand-name">
-                    <h1>Veggix Motion</h1>
-                    <span>IMAGE TO VIDEO STUDIO</span>
+                <div class="brand-text">
+                    <span class="brand-name">Veggix Motion</span>
+                    <span class="version">VERSION 1.1.0</span>
                 </div>
             </div>
 
-            <div class="topbar-actions">
-                <span class="version">VERSION 1.0.0</span>
-                <button class="settings-button" title="Settings">⚙</button>
-            </div>
-
+            <button
+                type="button"
+                class="settings-button"
+                id="settingsButton"
+                aria-label="Open settings"
+                title="Settings"
+            >
+                ⚙
+            </button>
         </header>
 
-        <!-- MAIN WORKSPACE -->
-        <main class="workspace">
+        <div class="workspace">
 
             <!-- SIDEBAR -->
             <aside class="sidebar">
 
                 <div class="sidebar-section">
+                    <span class="sidebar-label">WORKSPACE</span>
 
-                    <h3>WORKSPACE</h3>
-
-                    <button class="nav-item active">
-                        <span>▦</span>
-                        Image to Video
+                    <button class="nav-item active" data-page="editor">
+                        <span class="nav-icon">▧</span>
+                        <span>Image to Video</span>
                     </button>
 
-                    <button class="nav-item">
-                        <span>▤</span>
-                        My Projects
+                    <button class="nav-item" data-page="projects">
+                        <span class="nav-icon">▤</span>
+                        <span>My Projects</span>
                     </button>
 
-                    <button class="nav-item">
-                        <span>◷</span>
-                        Recent Exports
+                    <button class="nav-item" data-page="exports">
+                        <span class="nav-icon">▣</span>
+                        <span>Recent Exports</span>
                     </button>
-
                 </div>
 
                 <div class="sidebar-section">
+                    <span class="sidebar-label">TOOLS</span>
 
-                    <h3>TOOLS</h3>
-
-                    <button class="nav-item">
-                        <span>✦</span>
-                        AI Generation
+                    <button class="nav-item" data-page="ai">
+                        <span class="nav-icon">✦</span>
+                        <span>AI Generation</span>
                     </button>
 
-                    <button class="nav-item">
-                        <span>◉</span>
-                        Camera Motion
+                    <button class="nav-item" data-page="camera">
+                        <span class="nav-icon">◉</span>
+                        <span>Camera Motion</span>
                     </button>
 
-                    <button class="nav-item">
-                        <span>▧</span>
-                        Slideshow
+                    <button class="nav-item" data-page="slideshow">
+                        <span class="nav-icon">▥</span>
+                        <span>Slideshow</span>
                     </button>
-
                 </div>
 
                 <div class="sidebar-bottom">
-
                     <div class="engine-status">
-                        <span class="status-dot"></span>
-
-                        <div>
-                            <strong>Local Engine</strong>
-                            <small>Ready to use</small>
-                        </div>
+                        <span id="engineStatusDot" class="status-dot"></span>
+                        <span id="engineStatusText">Checking FFmpeg...</span>
                     </div>
-
                 </div>
-
             </aside>
 
             <!-- MAIN CONTENT -->
-            <section class="main-content">
+            <main class="main-content">
 
                 <div class="page-heading">
-
                     <div>
-                        <h2>Image to Video</h2>
-                        <p>Transform your images into beautiful videos.</p>
+                        <h1 id="pageTitle">Image to Video</h1>
+                        <p id="pageDescription">
+                            Transform your images into cinematic videos.
+                        </p>
                     </div>
 
-                    <button class="new-project-button">
-                        + New Project
-                    </button>
+                    <div class="page-heading-actions">
+                        <button
+                            type="button"
+                            class="secondary-button"
+                            id="saveProjectButton"
+                        >
+                            Save Project
+                        </button>
 
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="newProjectButton"
+                        >
+                            + New Project
+                        </button>
+                    </div>
                 </div>
 
-                <!-- EDITOR -->
-                <div class="editor-layout">
+                <!-- IMAGE TO VIDEO PAGE -->
+                <section class="page-view" id="editorPage">
 
-                    <!-- PREVIEW SECTION -->
-                    <section class="preview-section">
+                    <div class="mode-selector" id="modeSelector">
+                        <button class="mode-option" id="aiMode" type="button">
+                            <span>✦</span>
+                            AI Mode
+                        </button>
 
-                        <div class="section-heading">
-                            <h3>PREVIEW</h3>
-                            <span>VIDEO CANVAS</span>
+                        <button class="mode-option active" id="localMode" type="button">
+                            <span>⚡</span>
+                            Local Mode
+                        </button>
+                    </div>
+
+                    <!-- AI LANDING -->
+                    <div class="ai-landing" id="aiLanding" hidden>
+                        <div class="ai-landing-content">
+                            <div class="ai-icon">✦</div>
+                            <h2>AI Video Generation</h2>
+                            <p>
+                                Generate videos from images using an external
+                                AI video generation service.
+                            </p>
+
+                            <button
+                                type="button"
+                                class="primary-button"
+                                id="openFalButton"
+                            >
+                                Open fal.ai Playground
+                            </button>
+
+                            <p class="ai-note">
+                                AI generation takes place in your web browser.
+                            </p>
                         </div>
+                    </div>
 
-                        <div class="preview-canvas" id="previewCanvas">
+                    <!-- LOCAL EDITOR -->
+                    <div class="editor-layout" id="localEditor">
 
-                            <!-- EMPTY PREVIEW -->
-                            <div class="empty-preview">
+                        <section class="preview-section">
 
-                                <div class="upload-icon">↑</div>
+                            <div class="section-heading">
+                                <div>
+                                    <h2>Preview</h2>
+                                    <p>Preview your image animation.</p>
+                                </div>
+                            </div>
 
-                                <h3>Your creative space</h3>
+                            <div class="preview-canvas" id="previewCanvas">
 
-                                <p>
-                                    Upload an image to start creating your video.
-                                </p>
+                                <div class="empty-preview" id="emptyPreview">
+                                    <div class="empty-preview-icon">▧</div>
+                                    <h3>No Image Selected</h3>
+                                    <p>Upload an image to get started.</p>
 
-                                <button
-                                    class="upload-button"
-                                    id="uploadButton">
-                                    Choose Image
-                                </button>
+                                    <button
+                                        type="button"
+                                        class="primary-button"
+                                        id="uploadButton"
+                                    >
+                                        Upload Image
+                                    </button>
+                                </div>
 
-                                <small>JPG · PNG · WEBP</small>
+                                <img
+                                    id="previewImage"
+                                    class="preview-image"
+                                    alt="Video preview" hidden
+                                >
 
                             </div>
 
-                            <!-- IMAGE PREVIEW -->
-                            <img
-                                id="previewImage"
-                                class="preview-image"
-                                alt="Selected image preview"
-                                hidden>
-
-                            <!-- IMAGE INPUT -->
                             <input
                                 type="file"
                                 id="imageInput"
-                                accept="image/jpeg,image/png,image/webp"
-                                hidden>
+                                accept="image/*"
+                                hidden
+                            >
 
-                        </div>
+                            <div class="preview-controls">
+                                <button
+                                    type="button"
+                                    class="preview-button"
+                                    id="previewButton"
+                                    disabled
+                                >
+                                    Preview Animation
+                                </button>
 
-                        <!-- PREVIEW CONTROLS -->
-                        <div class="preview-controls">
+                                <div class="preview-speed">
+                                    <label for="motionSpeedSelect">Motion Speed</label>
+                                    <select id="motionSpeedSelect">
+                                        <option value="slow">Slow</option>
+                                        <option value="normal" selected>Normal</option>
+                                        <option value="fast">Fast</option>
+                                    </select>
+                                </div>
+                            </div>
 
-                            <button
-                                class="preview-button"
-                                id="previewButton"
-                                disabled>
-                                ▶ Preview Animation
-                            </button>
+                        </section>
 
-                            <div class="preview-speed">
+                        <!-- SETTINGS PANEL -->
+                        <aside class="settings-panel">
 
-                                <label for="motionSpeedSelect">
-                                    MOTION SPEED
-                                </label>
+                            <div class="section-heading">
+                                <div>
+                                    <h2>Video Settings</h2>
+                                    <p>Customize your animation.</p>
+                                </div>
+                            </div>
 
-                                <select id="motionSpeedSelect">
-
-                                    <option value="slow">
-                                        Slow
-                                    </option>
-
-                                    <option value="normal" selected>
-                                        Normal
-                                    </option>
-
-                                    <option value="fast">
-                                        Fast
-                                    </option>
-
+                            <div class="setting-group">
+                                <label for="durationSelect">Duration</label>
+                                <select id="durationSelect">
+                                    <option value="5">5 seconds</option>
+                                    <option value="10" selected>10 seconds</option>
+                                    <option value="15">15 seconds</option>
+                                    <option value="20">20 seconds</option>
+                                    <option value="30">30 seconds</option>
                                 </select>
-
                             </div>
 
-                        </div>
-
-                        <!-- TIMELINE -->
-                        <div class="timeline">
-
-                            <div class="timeline-heading">
-                                <strong>TIMELINE</strong>
-                                <span>00:00 / 00:10</span>
+                            <div class="setting-group">
+                                <label for="resolutionSelect">Resolution</label>
+                                <select id="resolutionSelect">
+                                    <option value="1280x720">1280 × 720 (HD)</option>
+                                    <option value="1920x1080" selected>1920 × 1080 (Full HD)</option>
+                                    <option value="2560x1440">2560 × 1440 (2K)</option>
+                                    <option value="3840x2160">3840 × 2160 (4K)</option>
+                                </select>
                             </div>
 
-                            <div class="timeline-track">
-                                <span>Drop media here to get started</span>
+                            <div class="setting-group">
+                                <label for="fpsSelect">Frame Rate</label>
+                                <select id="fpsSelect">
+                                    <option value="24">24 FPS</option>
+                                    <option value="30" selected>30 FPS</option>
+                                    <option value="60">60 FPS</option>
+                                </select>
                             </div>
 
-                        </div>
+                            <div class="setting-group">
+                                <label for="effectSelect">Camera Effect</label>
+                                <select id="effectSelect">
+                                    <option value="zoom-in" selected>Zoom In</option>
+                                    <option value="zoom-out">Zoom Out</option>
+                                    <option value="pan-left">Pan Left</option>
+                                    <option value="pan-right">Pan Right</option>
+                                    <option value="cinematic">Cinematic</option>
+                                </select>
+                            </div>
 
-                    </section>
-
-                    <!-- SETTINGS PANEL -->
-                    <aside class="settings-panel">
-
-                        <div class="section-heading">
-                            <h3>SETTINGS</h3>
-                        </div>
-
-                        <!-- GENERATION MODE -->
-                        <div class="setting-group">
-
-                            <label>GENERATION MODE</label>
+                            <div class="settings-divider"></div>
 
                             <button
-                                class="mode-option selected"
-                                id="aiMode">
-
-                                <span>✦</span>
-
-                                <div>
-                                    <strong>AI Generation</strong>
-                                    <small>AI-powered animation</small>
-                                </div>
-
+                                type="button"
+                                class="generate-button"
+                                id="generateButton"
+                            >
+                                <span>▶</span>
+                                Generate MP4 Video
                             </button>
 
-                            <button
-                                class="mode-option"
-                                id="localMode">
-
-                                <span>◉</span>
-
-                                <div>
-                                    <strong>Local Effects</strong>
-                                    <small>Camera and motion effects</small>
+                            <div
+                                class="progress-container"
+                                id="progressContainer" hidden
+                            >
+                                <div class="progress-heading">
+                                    <span id="progressStatus">Preparing video...</span>
+                                    <span id="progressPercentage">0%</span>
                                 </div>
 
-                            </button>
+                                <div class="progress-track">
+                                    <div
+                                        class="progress-fill"
+                                        id="progressFill"
+                                    ></div>
+                                </div>
 
+                                <p id="progressMessage">
+                                    Waiting for FFmpeg...
+                                </p>
+                            </div>
+
+                        </aside>
+                    </div>
+                </section>
+
+                <!-- PROJECTS PAGE -->
+                <section
+                    class="page-view content-page"
+                    id="projectsPage" hidden
+                >
+                    <div class="content-page-heading">
+                        <div>
+                            <h2>Saved Projects</h2>
+                            <p>Your saved image-to-video projects.</p>
                         </div>
 
-                        <!-- VIDEO DURATION -->
-                        <div class="setting-group">
-
-                            <label for="durationSelect">
-                                VIDEO DURATION
-                            </label>
-
-                            <select id="durationSelect">
-                                <option value="5">5 Seconds</option>
-                                <option value="10" selected>10 Seconds</option>
-                                <option value="15">15 Seconds</option>
-                                <option value="30">30 Seconds</option>
-                            </select>
-
-                        </div>
-
-                        <!-- RESOLUTION -->
-                        <div class="setting-group">
-
-                            <label for="resolutionSelect">
-                                RESOLUTION
-                            </label>
-
-                            <select id="resolutionSelect">
-
-                                <option value="1280x720">
-                                    1280 × 720 (HD)
-                                </option>
-
-                                <option value="1920x1080" selected>
-                                    1920 × 1080 (Full HD)
-                                </option>
-
-                                <option value="2560x1440">
-                                    2560 × 1440 (2K)
-                                </option>
-
-                                <option value="3840x2160">
-                                    3840 × 2160 (4K)
-                                </option>
-
-                            </select>
-
-                        </div>
-
-                        <!-- FRAME RATE -->
-                        <div class="setting-group">
-
-                            <label for="fpsSelect">
-                                FRAME RATE
-                            </label>
-
-                            <select id="fpsSelect">
-
-                                <option value="24">24 FPS</option>
-                                <option value="30" selected>30 FPS</option>
-                                <option value="60">60 FPS</option>
-
-                            </select>
-
-                        </div>
-
-                        <!-- VIDEO EFFECT -->
-                        <div class="setting-group">
-
-                            <label for="effectSelect">
-                                VIDEO EFFECT
-                            </label>
-
-                            <select id="effectSelect">
-
-                                <option value="zoom-in" selected>
-                                    Zoom In
-                                </option>
-
-                                <option value="zoom-out">
-                                    Zoom Out
-                                </option>
-
-                                <option value="pan-left">
-                                    Pan Left
-                                </option>
-
-                                <option value="pan-right">
-                                    Pan Right
-                                </option>
-
-                                <option value="cinematic">
-                                    Cinematic Zoom
-                                </option>
-
-                            </select>
-
-                        </div>
-
-                        <!-- ANIMATION PROMPT -->
-                        <div class="setting-group">
-
-                            <label for="promptInput">
-                                ANIMATION PROMPT
-                            </label>
-
-                            <textarea
-                                id="promptInput"
-                                placeholder="Describe how you want your image to move..."></textarea>
-
-                        </div>
-
-                        <!-- GENERATE BUTTON -->
                         <button
-                            class="generate-button"
-                            id="generateButton">
-                            ✦ Generate Video
+                            type="button"
+                            class="primary-button"
+                            id="projectsNewButton"
+                        >
+                            + New Project
                         </button>
+                    </div>
 
-                        <!-- VIDEO GENERATION PROGRESS -->
-                        <div
-                            class="progress-container"
-                            id="progressContainer">
+                    <div class="item-list" id="projectsList"></div>
 
-                            <div class="progress-heading">
+                    <div class="empty-state" id="projectsEmpty">
+                        <div class="empty-state-icon">▤</div>
+                        <h3>No Projects Yet</h3>
+                        <p>
+                            Save your first project to see it here.
+                        </p>
+                    </div>
+                </section>
 
-                                <span id="progressStatus">
-                                    Preparing video...
-                                </span>
-
-                                <span
-                                    class="progress-percentage"
-                                    id="progressPercentage">
-                                    0%
-                                </span>
-
-                            </div>
-
-                            <div class="progress-track">
-
-                                <div
-                                    class="progress-fill"
-                                    id="progressFill">
-                                </div>
-
-                            </div>
-
-                            <span class="progress-status" id="progressMessage">
-                                Please wait while your video is being generated.
-                            </span>
-
+                <!-- EXPORTS PAGE -->
+                <section
+                    class="page-view content-page"
+                    id="exportsPage" hidden
+                >
+                    <div class="content-page-heading">
+                        <div>
+                            <h2>Export History</h2>
+                            <p>Your recently generated MP4 videos.</p>
                         </div>
 
-                    </aside>
+                        <button
+                            type="button"
+                            class="secondary-button danger-button"
+                            id="clearExportsButton"
+                            disabled
+                        >
+                            Clear History
+                        </button>
+                    </div>
 
-                </div>
+                    <div class="item-list" id="exportsList"></div>
 
-            </section>
+                    <div class="empty-state" id="exportsEmpty">
+                        <div class="empty-state-icon">▣</div>
+                        <h3>No Exports Yet</h3>
+                        <p>
+                            Your generated videos will appear here.
+                        </p>
+                    </div>
+                </section>
 
-        </main>
+                <!-- SLIDESHOW PAGE -->
+                <section
+                    class="page-view content-page"
+                    id="slideshowPage" hidden
+                >
+                    <div class="feature-panel">
+                        <div class="feature-icon">▥</div>
+                        <h2>Slideshow Creator</h2>
+                        <p>
+                            Create video slideshows from multiple images.
+                            This feature is coming soon.
+                        </p>
+                        <span class="coming-soon-label">COMING SOON</span>
+                    </div>
+                </section>
 
-        <!-- FOOTER -->
+            </main>
+        </div>
+
+        <!-- STATUS BAR -->
         <footer class="statusbar">
-
-            <span>
-                <i class="status-dot"></i>
-                System Ready
-            </span>
-
-            <span>VEGGIX MOTION STUDIO</span>
-
+            <span id="footerStatus">Veggix Motion is ready</span>
+            <span>Veggix Motion 1.1.0</span>
         </footer>
 
     </div>
 
-    <!-- APPLICATION JAVASCRIPT -->
-    <script src="js/app.js"></script>
+    <!-- SETTINGS MODAL -->
+    <div
+        class="modal-overlay"
+        id="settingsModal" hidden
+    >
+        <div class="modal-card settings-modal-card">
 
+            <div class="modal-heading">
+                <div>
+                    <h2>Application Settings</h2>
+                    <p>Configure your default video preferences.</p>
+                </div>
+
+                <button
+                    type="button"
+                    class="modal-close"
+                    id="closeSettingsButton"
+                    aria-label="Close settings"
+                >
+                    ×
+                </button>
+            </div>
+
+            <div class="settings-modal-content">
+
+                <h3>Default Video Settings</h3>
+
+                <div class="setting-group">
+                    <label for="settingsDurationSelect">Default Duration</label>
+                    <select id="settingsDurationSelect">
+                        <option value="5">5 seconds</option>
+                        <option value="10">10 seconds</option>
+                        <option value="15">15 seconds</option>
+                        <option value="20">20 seconds</option>
+                        <option value="30">30 seconds</option>
+                    </select>
+                </div>
+
+                <div class="setting-group">
+                    <label for="settingsResolutionSelect">Default Resolution</label>
+                    <select id="settingsResolutionSelect">
+                        <option value="1280x720">1280 × 720 (HD)</option>
+                        <option value="1920x1080">1920 × 1080 (Full HD)</option>
+                        <option value="2560x1440">2560 × 1440 (2K)</option>
+                        <option value="3840x2160">3840 × 2160 (4K)</option>
+                    </select>
+                </div>
+
+                <div class="setting-group">
+                    <label for="settingsFpsSelect">Default Frame Rate</label>
+                    <select id="settingsFpsSelect">
+                        <option value="24">24 FPS</option>
+                        <option value="30">30 FPS</option>
+                        <option value="60">60 FPS</option>
+                    </select>
+                </div>
+
+                <div class="setting-group">
+                    <label for="settingsEffectSelect">Default Camera Effect</label>
+                    <select id="settingsEffectSelect">
+                        <option value="zoom-in">Zoom In</option>
+                        <option value="zoom-out">Zoom Out</option>
+                        <option value="pan-left">Pan Left</option>
+                        <option value="pan-right">Pan Right</option>
+                        <option value="cinematic">Cinematic</option>
+                    </select>
+                </div>
+
+                <div class="setting-group">
+                    <label for="settingsSpeedSelect">Default Motion Speed</label>
+                    <select id="settingsSpeedSelect">
+                        <option value="slow">Slow</option>
+                        <option value="normal">Normal</option>
+                        <option value="fast">Fast</option>
+                    </select>
+                </div>
+
+                <div class="settings-divider"></div>
+
+                <h3>System Information</h3>
+
+                <div class="settings-info">
+                    <div class="settings-info-row">
+                        <span>Application</span>
+                        <strong>Veggix Motion 1.1.0</strong>
+                    </div>
+
+                    <div class="settings-info-row">
+                        <span>Video Engine</span>
+                        <strong id="settingsFFmpegStatus">Checking...</strong>
+                    </div>
+
+                    <div class="settings-info-row">
+                        <span>Export Format</span>
+                        <strong>MP4 (H.264)</strong>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="modal-actions">
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="resetSettingsButton"
+                >
+                    Restore Defaults
+                </button>
+
+                <div class="modal-actions-right">
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="closeSettingsAction"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        class="primary-button"
+                        id="saveSettingsButton"
+                    >
+                        Save Settings
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- PROJECT NAME MODAL -->
+    <div
+        class="modal-overlay"
+        id="projectNameModal" hidden
+    >
+        <div class="modal-card project-name-modal-card">
+
+            <div class="modal-heading">
+                <div>
+                    <h2 id="projectNameTitle">Project Name</h2>
+                    <p>Enter a name for your project.</p>
+                </div>
+
+                <button
+                    type="button"
+                    class="modal-close"
+                    id="projectNameCancelButton"
+                    aria-label="Close"
+                >
+                    ×
+                </button>
+            </div>
+
+            <div class="setting-group">
+                <label for="projectNameInput">Project Name</label>
+                <input
+                    type="text"
+                    id="projectNameInput"
+                    maxlength="100"
+                    placeholder="My Video Project"
+                    autocomplete="off"
+                >
+            </div>
+
+            <div class="modal-actions">
+                <div class="modal-actions-right">
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="projectNameCancelAction"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        class="primary-button"
+                        id="projectNameSaveButton"
+                    >
+                        Save
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>
-
-
